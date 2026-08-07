@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>T-League</title>
+<title>T-Friends-Mahjong</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;background:#f0f4f8;color:#1e293b;font-size:16px;min-height:100vh}
@@ -118,7 +118,7 @@ th.sticky0,th.sticky1{background:#f1f5f9;z-index:5}
 </head>
 <body>
 <div id="loading">
-  <div class="ld-title">🀄 T-League</div>
+  <div class="ld-title">🀄 T-Friends-Mahjong</div>
   <div class="ld-sub">接続中...</div>
 </div>
 <div id="app" style="display:none"></div>
@@ -279,7 +279,7 @@ window.switchGroup=()=>{
   }).catch(()=>{renderGroupPicker();});
 };
 function renderGroupPicker(){
-  let html='<div class="header"><span class="logo">🀄 T-League</span></div>';
+  let html='<div class="header"><span class="logo">🀄 T-Friends-Mahjong</span></div>';
   html+='<div class="section">';
   html+='<div class="card"><div class="h2">グループを選択</div>';
   const ids=Object.keys(GROUPS);
@@ -466,13 +466,13 @@ const UI={
 // ── Shell ─────────────────────────────────────────────────────────────────────
 function render(){
   document.getElementById("app").innerHTML=
-    '<div class="header"><span class="logo">🀄 T-League</span><div style="display:flex;align-items:center;gap:8px"><span id="sync-label"></span><button onclick="reloadData()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:#fff;font-size:14px;padding:4px 10px;cursor:pointer">↺ 更新</button></div></div>'
+    '<div class="header"><span class="logo">🀄 T-Friends-Mahjong</span><div style="display:flex;align-items:center;gap:8px"><span id="sync-label"></span><button onclick="reloadData()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:#fff;font-size:14px;padding:4px 10px;cursor:pointer">↺ 更新</button></div></div>'
     +'<div style="background:#1e3a8a;padding:7px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px">'
     +'<span style="color:#bfdbfe;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">👥 '+esc(GROUP_NAME||"グループ")+'</span>'
     +'<button onclick="switchGroup()" style="background:rgba(255,255,255,0.15);border:none;border-radius:6px;color:#fff;font-size:13px;padding:4px 10px;cursor:pointer;flex-shrink:0">切替</button>'
     +'</div>'
     +'<nav class="nav">'
-    +navBtn("game","対戦")+navBtn("total","成績")+navBtn("settings","設定")
+    +navBtn("game","対戦")+navBtn("total","成績")+navBtn("personal","個人")+navBtn("settings","設定")
     +'</nav><main class="main" id="mc"></main>';
   renderSyncStatus();renderTab();
 }
@@ -490,6 +490,7 @@ function renderTab(){
   const el=document.getElementById("mc");if(!el)return;
   if(currentTab==="game")el.innerHTML=renderGameTab();
   else if(currentTab==="total")el.innerHTML=renderTotalTab();
+  else if(currentTab==="personal")el.innerHTML=renderPersonalTab();
   else if(currentTab==="settings")el.innerHTML=renderSettingsTab();
   document.querySelectorAll(".nav-btn").forEach(btn=>{
     const m=btn.getAttribute("onclick").match(/'(\w+)'/);
@@ -689,17 +690,119 @@ function renderTotalTab(){
   out+='</div>';return out;
 }
 
+// ── PERSONAL TAB（全グループ横断・同名の人物を合算）───────────────────────────
+let PERSONAL_DATA=null;
+let PERSONAL_LOADING=false;
+function fetchPersonalData(){
+  PERSONAL_LOADING=true;
+  get(GROUPS_REF).then(gsnap=>{
+    const groups=gsnap.val()||{};
+    const gids=Object.keys(groups);
+    if(!gids.length){PERSONAL_DATA={};PERSONAL_LOADING=false;renderTab();return;}
+    Promise.all(gids.map(gid=>
+      get(ref(db,"leagues/"+gid)).then(s=>({gid,gname:groups[gid].name||"(無題)",data:s.val()}))
+    )).then(results=>{
+      const byName={};
+      results.forEach(({gid,gname,data})=>{
+        if(!data||!Array.isArray(data.players)||!Array.isArray(data.gameDays))return;
+        const{playerStats}=computeStats(data.players,data.gameDays);
+        data.players.forEach(p=>{
+          const st=playerStats[p.id];
+          if(!st||!st.games)return;
+          if(!byName[p.name])byName[p.name]={totalPt:0,games:0,groups:[]};
+          byName[p.name].totalPt+=st.totalPt;
+          byName[p.name].games+=st.games;
+          byName[p.name].groups.push({gid,gname,pt:st.totalPt,games:st.games});
+        });
+      });
+      PERSONAL_DATA=byName;
+      PERSONAL_LOADING=false;
+      renderTab();
+    });
+  }).catch(()=>{
+    PERSONAL_LOADING=false;
+    PERSONAL_DATA={};
+    renderTab();
+  });
+}
+window.reloadPersonal=()=>{PERSONAL_DATA=null;renderTab();};
+function renderPersonalTab(){
+  let out='<div class="section">';
+  if(PERSONAL_DATA===null){
+    out+='<div class="card"><div class="empty">読み込み中...</div></div></div>';
+    if(!PERSONAL_LOADING)fetchPersonalData();
+    return out;
+  }
+  out+='<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">';
+  out+='<div class="h2" style="margin:0">個人成績（全グループ合算）</div>';
+  out+='<button class="btn-sm" onclick="reloadPersonal()">↺ 更新</button></div>';
+  const names=Object.keys(PERSONAL_DATA).sort((a,b)=>PERSONAL_DATA[b].totalPt-PERSONAL_DATA[a].totalPt);
+  if(!names.length){
+    out+='<div class="empty">データがありません</div>';
+  }else{
+    out+='<div class="dim" style="margin-bottom:8px">同じ名前で登録された成績をグループ横断で合算しています</div>';
+    out+='<div class="table-wrap"><table class="full-w"><thead><tr>';
+    out+='<th class="sticky0" style="width:32px">順</th><th class="sticky1" style="width:80px">名前</th><th style="width:60px">合計pt</th><th style="width:40px">局</th>';
+    out+='</tr></thead><tbody>';
+    names.forEach((name,i)=>{
+      const d=PERSONAL_DATA[name];
+      out+='<tr class="'+(i===0?'top1':i===1?'top2':i===2?'top3':'')+'">';
+      out+='<td class="sticky0" style="font-weight:700">'+(i+1)+'</td>';
+      out+='<td class="sticky1" style="font-weight:600">'+esc(name)+'</td>';
+      out+='<td class="num '+(d.totalPt>=0?'pt-pos':'pt-neg')+'">'+fmtPt(d.totalPt)+'</td>';
+      out+='<td style="text-align:center;color:#64748b">'+d.games+'</td>';
+      out+='</tr>';
+    });
+    out+='</tbody></table></div>';
+  }
+  out+='</div>';
+  names.forEach(name=>{
+    const d=PERSONAL_DATA[name];
+    out+='<div class="card"><div class="h3" style="margin:0 0 8px">'+esc(name)+' の内訳（グループ別）</div>';
+    out+='<div class="table-wrap"><table class="full-w"><thead><tr>';
+    out+='<th class="sticky0" style="min-width:90px;text-align:left;padding-left:8px">グループ</th><th style="width:60px">pt</th><th style="width:40px">局</th>';
+    out+='</tr></thead><tbody>';
+    [...d.groups].sort((a,b)=>b.pt-a.pt).forEach(g=>{
+      out+='<tr><td class="sticky0" style="text-align:left;padding-left:8px">'+esc(g.gname)+'</td>';
+      out+='<td class="num '+(g.pt>=0?'pt-pos':'pt-neg')+'">'+fmtPt(g.pt)+'</td>';
+      out+='<td style="text-align:center;color:#64748b">'+g.games+'</td></tr>';
+    });
+    out+='</tbody></table></div></div>';
+  });
+  out+='</div>';return out;
+}
+
 // ── SETTINGS TAB ─────────────────────────────────────────────────────────────
 function renderSettingsTab(){
   const ui=UI.settings;const s=cfg();
   let out='<div class="section">';
   out+='<div class="card"><div class="h2">グループ情報</div>';
-  out+='<div class="setting-row"><span class="setting-label">グループ名</span><span style="font-weight:700">'+esc(GROUP_NAME)+'</span><button class="btn-sm" onclick="renameGroup()">変更</button></div>';
-  out+='<div style="display:flex;gap:8px;margin-top:10px">';
-  out+='<button class="btn-sm" style="flex:1" onclick="copyGroupLink()">🔗 招待リンクをコピー</button>';
-  out+='<button class="btn-sm" style="flex:1" onclick="switchGroup()">🔀 グループ切替</button>';
-  out+='</div>';
+  out+='<div class="setting-row"><span class="setting-label">現在のグループ</span><span style="font-weight:700">'+esc(GROUP_NAME)+'</span><button class="btn-sm" onclick="renameGroup()">変更</button></div>';
+  out+='<button class="btn-sm" style="width:100%;margin-top:8px" onclick="copyGroupLink()">🔗 招待リンクをコピー</button>';
   out+='<span class="save-msg" id="group-msg"></span>';
+  out+='</div>';
+  out+='<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">';
+  out+='<div class="h2" style="margin:0">グループ一覧・切替</div>';
+  out+='<button class="btn-sm" onclick="refreshGroupList()">↺ 更新</button></div>';
+  {
+    const gids=Object.keys(GROUPS);
+    if(!gids.length){
+      out+='<div class="empty">グループがありません</div>';
+    }else{
+      out+='<div style="display:flex;flex-direction:column;gap:8px">';
+      gids.sort((a,b)=>(GROUPS[a].name||"").localeCompare(GROUPS[b].name||"","ja")).forEach(id=>{
+        const isCurrent=id===GROUP_ID;
+        if(isCurrent){
+          out+='<div class="chip-btn on" style="width:100%;box-sizing:border-box;border-radius:8px;padding:12px 14px;font-weight:700">✓ '+esc(GROUPS[id].name||"(無題)")+'</div>';
+        }else{
+          out+='<button class="chip-btn" style="width:100%;text-align:left;border-radius:8px;padding:12px 14px" data-gid="'+id+'" onclick="switchToGroup(this.dataset.gid)">'+esc(GROUPS[id].name||"(無題)")+'</button>';
+        }
+      });
+      out+='</div>';
+    }
+  }
+  out+='<div class="row" style="margin-top:12px"><input class="input" id="new-group-name2" placeholder="新しいグループ名" maxlength="20">';
+  out+='<button class="btn-primary" onclick="createGroupFromSettings()">作成</button></div>';
   out+='</div>';
   out+='<div class="card"><div class="h2">プレイヤー登録 ('+STATE.players.length+'/'+MAX_PLAYERS+')</div>';
   out+='<div class="row"><input class="input" id="new-name" value="'+esc(ui.newName)+'" placeholder="名前を入力（最大8文字）" maxlength="8">';
@@ -1274,6 +1377,26 @@ window.resetAllData=()=>{
   UI.today={selDayId:null};
   UI.total={fromDate:"",toDate:"",...UI.total};
   renderTab();
+};
+window.switchToGroup=id=>{
+  if(id===GROUP_ID)return;
+  enterGroup(id,GROUPS[id]&&GROUPS[id].name);
+};
+window.refreshGroupList=()=>{
+  get(GROUPS_REF).then(snap=>{
+    GROUPS=snap.val()||{};
+    renderTab();
+  }).catch(()=>{alert("グループ一覧の取得に失敗しました");});
+};
+window.createGroupFromSettings=()=>{
+  const el=document.getElementById("new-group-name2");
+  const name=(el?el.value:"").trim();
+  if(!name){alert("グループ名を入力してください");return;}
+  const id="grp_"+Date.now();
+  set(ref(db,"groups/"+id),{name}).then(()=>{
+    GROUPS[id]={name};
+    enterGroup(id,name);
+  }).catch(()=>{alert("作成に失敗しました。通信環境を確認してください。");});
 };
 window.renameGroup=()=>{
   const name=prompt("新しいグループ名を入力してください",GROUP_NAME);
