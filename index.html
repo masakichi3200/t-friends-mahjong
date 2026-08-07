@@ -245,7 +245,7 @@ function boot(){
     loadingMsg("接続失敗。再読み込みしてください。");
   });
 }
-function enterGroup(id,name){
+function enterGroup(id,name,startTab){
   GROUP_ID=id;
   GROUP_NAME=name||(GROUPS[id]&&GROUPS[id].name)||"";
   DATA_REF=ref(db,"leagues/"+id);
@@ -259,7 +259,7 @@ function enterGroup(id,name){
     syncStatus="ok";
     document.getElementById("loading").style.display="none";
     document.getElementById("app").style.display="block";
-    currentTab="game";
+    currentTab=startTab||"game";
     try{render();}catch(e){
       loadingMsg("描画エラー: "+e.message);
       console.error(e);
@@ -776,14 +776,12 @@ function renderPersonalTab(){
 function renderSettingsTab(){
   const ui=UI.settings;const s=cfg();
   let out='<div class="section">';
-  out+='<div class="card"><div class="h2">グループ情報</div>';
-  out+='<div class="setting-row"><span class="setting-label">現在のグループ</span><span style="font-weight:700">'+esc(GROUP_NAME)+'</span><button class="btn-sm" onclick="renameGroup()">変更</button></div>';
-  out+='<button class="btn-sm" style="width:100%;margin-top:8px" onclick="copyGroupLink()">🔗 招待リンクをコピー</button>';
-  out+='<span class="save-msg" id="group-msg"></span>';
-  out+='</div>';
   out+='<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">';
-  out+='<div class="h2" style="margin:0">グループ一覧・切替</div>';
+  out+='<div class="h2" style="margin:0">グループ一覧</div>';
   out+='<button class="btn-sm" onclick="refreshGroupList()">↺ 更新</button></div>';
+  out+='<div class="setting-row"><span class="setting-label">現在のグループ</span><span style="font-weight:700">'+esc(GROUP_NAME)+'</span><button class="btn-sm" onclick="renameGroup()">名前変更</button></div>';
+  out+='<button class="btn-sm" style="width:100%;margin:8px 0 12px" onclick="copyGroupLink()">🔗 招待リンクをコピー</button>';
+  out+='<span class="save-msg" id="group-msg"></span>';
   {
     const gids=Object.keys(GROUPS);
     if(!gids.length){
@@ -808,7 +806,7 @@ function renderSettingsTab(){
   out+='<div class="row"><input class="input" id="new-name" value="'+esc(ui.newName)+'" placeholder="名前を入力（最大8文字）" maxlength="8">';
   out+='<button class="btn-primary" onclick="addPlayer()">追加</button></div>';
   out+='<div class="player-list">';
-  STATE.players.forEach(p=>{out+='<div class="player-chip">'+esc(p.name)+'<button class="del-btn" onclick="removePlayer(\''+p.id+'\')">×</button></div>';});
+  STATE.players.forEach(p=>{out+='<div class="player-chip">'+esc(p.name)+'<button class="del-btn" style="color:#1e40af" onclick="editPlayerName(\''+p.id+'\')">✏️</button><button class="del-btn" onclick="removePlayer(\''+p.id+'\')">×</button></div>';});
   out+='</div></div>';
   out+='<div class="card"><div class="h2">ルール設定</div>';
   out+='<div class="setting-row"><span class="setting-label">返し点（オカ）</span><input class="input-num" type="number" id="cfg-kaeshi" value="'+s.kaeshi+'"></div>';
@@ -862,9 +860,9 @@ function renderSettingsTab(){
   out+='</div></div>';
   // データリセット
   out+='<div class="card" style="border:1.5px solid #fca5a5">';
-  out+='<div class="h2" style="color:#dc2626">⚠️ データリセット</div>';
-  out+='<p style="font-size:15px;color:#64748b;margin-bottom:12px">全プレイヤー・全対局データを削除します。この操作は取り消せません。</p>';
-  out+='<button class="btn-danger" style="width:100%;padding:12px;font-size:16px" onclick="resetAllData()">全データをリセット</button>';
+  out+='<div class="h2" style="color:#dc2626">⚠️ データリセット（このグループのみ）</div>';
+  out+='<p style="font-size:15px;color:#64748b;margin-bottom:12px">「'+esc(GROUP_NAME)+'」グループのプレイヤー・対局データのみを削除します。他のグループには影響しません。この操作は取り消せません。</p>';
+  out+='<button class="btn-danger" style="width:100%;padding:12px;font-size:16px" onclick="resetAllData()">「'+esc(GROUP_NAME)+'」のデータをリセット</button>';
   out+='</div>';
   out+='</div>';
   return out;
@@ -1345,6 +1343,17 @@ window.addPlayer=()=>{
   STATE.players.push({id:Date.now().toString(),name:n});
   UI.settings.newName="";pushState();renderTab();
 };
+window.editPlayerName=id=>{
+  const p=STATE.players.find(x=>x.id===id);
+  if(!p)return;
+  const name=prompt("プレイヤー名を修正",p.name);
+  if(name===null)return;
+  const trimmed=name.trim().slice(0,8);
+  if(!trimmed){alert("名前を入力してください");return;}
+  if(STATE.players.find(x=>x.id!==id&&x.name===trimmed)){alert("同名のプレイヤーが存在します");return;}
+  p.name=trimmed;
+  pushState();renderTab();
+};
 window.removePlayer=id=>{
   if(!confirm("削除しますか？"))return;
   STATE.players=STATE.players.filter(p=>p.id!==id);
@@ -1364,8 +1373,8 @@ window.saveSettings=()=>{
 };
 window.clearTotalFilter=()=>{UI.total.fromDate="";UI.total.toDate="";renderTab();};
 window.resetAllData=()=>{
-  if(!confirm("全データを削除します。\n本当によろしいですか？"))return;
-  if(!confirm("この操作は取り消せません。\n最終確認: 全データを削除しますか？"))return;
+  if(!confirm("「"+GROUP_NAME+"」のデータを削除します。\n本当によろしいですか？"))return;
+  if(!confirm("この操作は取り消せません。\n最終確認: 「"+GROUP_NAME+"」のデータを削除しますか？"))return;
   STATE.players=[];
   STATE.gameDays=[];
   // settings・rules はそのまま保持
@@ -1380,7 +1389,7 @@ window.resetAllData=()=>{
 };
 window.switchToGroup=id=>{
   if(id===GROUP_ID)return;
-  enterGroup(id,GROUPS[id]&&GROUPS[id].name);
+  enterGroup(id,GROUPS[id]&&GROUPS[id].name,"settings");
 };
 window.refreshGroupList=()=>{
   get(GROUPS_REF).then(snap=>{
@@ -1395,7 +1404,7 @@ window.createGroupFromSettings=()=>{
   const id="grp_"+Date.now();
   set(ref(db,"groups/"+id),{name}).then(()=>{
     GROUPS[id]={name};
-    enterGroup(id,name);
+    enterGroup(id,name,"settings");
   }).catch(()=>{alert("作成に失敗しました。通信環境を確認してください。");});
 };
 window.renameGroup=()=>{
