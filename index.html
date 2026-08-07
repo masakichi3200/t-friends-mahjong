@@ -686,7 +686,9 @@ function renderTotalTab(){
   out+='<div class="card"><div class="h2">ポイント推移（'+pLabel+'）</div>'+renderLineChart(chartData,chartPlayers)+'</div>';
   out+='<div class="card"><div class="h2">獲得pt履歴（'+pLabel+'）</div>'+renderPtHistoryTable(gameLog,STATE.players)+'</div>';
   out+='<div class="card"><div class="h2">成績詳細（'+pLabel+'）</div>'+renderDetailStats(gameLog,STATE.players)+'</div>';
-  out+='<div class="card"><div class="h2">参加費（'+pLabel+'）</div>'+renderFeeTable(gameLog,STATE.players)+'</div>';
+  if(cfg().feeRanks!==0){
+    out+='<div class="card"><div class="h2">参加費（'+pLabel+'）</div>'+renderFeeTable(gameLog,STATE.players)+'</div>';
+  }
   out+='</div>';return out;
 }
 
@@ -1005,8 +1007,13 @@ function renderSettlementTable(gameLog,players,date){
   const pids=Object.keys(result);
   const ap=players.filter(p=>pids.includes(p.id));
   if(!ap.length)return'<div class="empty">データがありません</div>';
+  const showYen=rate!==0;
+  const showFee=ranksToPay!==0;
 
-  let out='<div class="dim" style="margin-bottom:10px">1pt = '+rate.toLocaleString()+'㋟ / 当日合計pt'+ranksToPay+'位以内 各'+fee.toLocaleString()+'円</div>';
+  let capParts=[];
+  if(showYen)capParts.push('1pt = '+rate.toLocaleString()+'㋟');
+  if(showFee)capParts.push('当日合計pt'+ranksToPay+'位以内 各'+fee.toLocaleString()+'円');
+  let out=capParts.length?'<div class="dim" style="margin-bottom:10px">'+capParts.join(' / ')+'</div>':'';
   out+='<div class="table-wrap"><table><thead><tr>';
   out+='<th class="sticky0" style="min-width:60px">項目</th>';
   ap.forEach(p=>{out+='<th style="min-width:56px">'+esc(p.name)+'</th>';});
@@ -1019,19 +1026,23 @@ function renderSettlementTable(gameLog,players,date){
   });
   out+='</tr>';
 
-  out+='<tr><td class="sticky0" style="font-size:15px">㋟換算額</td>';
-  ap.forEach(p=>{
-    const r=result[p.id];
-    out+='<td class="num" style="color:'+(r.ptYen>0?'#16a34a':r.ptYen<0?'#dc2626':'#475569')+'">'+(r.ptYen>0?'+':'')+r.ptYen.toLocaleString()+'㋟</td>';
-  });
-  out+='</tr>';
+  if(showYen){
+    out+='<tr><td class="sticky0" style="font-size:15px">㋟換算額</td>';
+    ap.forEach(p=>{
+      const r=result[p.id];
+      out+='<td class="num" style="color:'+(r.ptYen>0?'#16a34a':r.ptYen<0?'#dc2626':'#475569')+'">'+(r.ptYen>0?'+':'')+r.ptYen.toLocaleString()+'㋟</td>';
+    });
+    out+='</tr>';
+  }
 
-  out+='<tr><td class="sticky0" style="font-size:15px">参加費</td>';
-  ap.forEach(p=>{
-    const r=result[p.id];
-    out+='<td class="num" style="color:'+(r.fee>0?'#dc2626':'#94a3b8')+'">'+r.fee.toLocaleString()+'円</td>';
-  });
-  out+='</tr>';
+  if(showFee){
+    out+='<tr><td class="sticky0" style="font-size:15px">参加費</td>';
+    ap.forEach(p=>{
+      const r=result[p.id];
+      out+='<td class="num" style="color:'+(r.fee>0?'#dc2626':'#94a3b8')+'">'+r.fee.toLocaleString()+'円</td>';
+    });
+    out+='</tr>';
+  }
 
   out+='</tbody></table></div>';
   return out;
@@ -1042,6 +1053,7 @@ function renderFeeTable(gameLog,players){
   const pids=[...new Set(gameLog.flatMap(e=>e.results.map(r=>r.playerId)))];
   const ap=players.filter(p=>pids.includes(p.id));
   const{payMap,totalCollected,dayCount,fee,ranksToPay}=computeFees(gameLog);
+  if(ranksToPay===0)return'<div class="empty">支払い対象が0人に設定されているため、参加費はありません</div>';
 
   let out='<div class="dim" style="margin-bottom:10px">'
     +'当日の合計pt'+ranksToPay+'位以内 各'+fee.toLocaleString()+'円 / 実施'+dayCount+'日</div>';
