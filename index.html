@@ -468,9 +468,9 @@ const UI={
 function render(){
   document.getElementById("app").innerHTML=
     '<div class="header"><span class="logo">🀄 T-Friends-Mahjong</span><div style="display:flex;align-items:center;gap:8px"><span id="sync-label"></span><button onclick="reloadData()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:#fff;font-size:14px;padding:4px 10px;cursor:pointer">↺ 更新</button></div></div>'
-    +'<div style="background:#1e3a8a;padding:7px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px">'
-    +'<span style="color:#bfdbfe;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">👥 '+esc(GROUP_NAME||"グループ")+'</span>'
-    +'<button onclick="switchGroup()" style="background:rgba(255,255,255,0.15);border:none;border-radius:6px;color:#fff;font-size:13px;padding:4px 10px;cursor:pointer;flex-shrink:0">切替</button>'
+    +'<div style="background:#1e3a8a;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px">'
+    +'<span style="color:#fff;font-size:20px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0.3px">👥 '+esc(GROUP_NAME||"グループ")+'</span>'
+    +'<button onclick="switchGroup()" style="background:rgba(255,255,255,0.15);border:none;border-radius:6px;color:#fff;font-size:13px;padding:5px 12px;cursor:pointer;flex-shrink:0">切替</button>'
     +'</div>'
     +'<nav class="nav">'
     +navBtn("game","対戦")+navBtn("total","成績")+navBtn("personal","個人")+navBtn("settings","設定")
@@ -749,36 +749,20 @@ function renderPersonalTab(){
     if(!PERSONAL_LOADING)fetchPersonalData();
     return out;
   }
-  out+='<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">';
-  out+='<div class="h2" style="margin:0">個人成績（全グループ合算）</div>';
-  out+='<button class="btn-sm" onclick="reloadPersonal()">↺ 更新</button></div>';
   const names=Object.keys(PERSONAL_DATA).sort((a,b)=>PERSONAL_DATA[b].totalPt-PERSONAL_DATA[a].totalPt);
   if(!names.length){
-    out+='<div class="empty">データがありません</div>';
-    out+='</div></div>';return out;
+    out+='<div class="card"><div class="empty">データがありません</div></div>';
+    out+='</div>';return out;
   }
-  out+='<div class="dim" style="margin-bottom:8px">同じ名前で登録された成績をグループ横断で合算しています</div>';
-  out+='<div class="table-wrap"><table class="full-w"><thead><tr>';
-  out+='<th class="sticky0" style="width:32px">順</th><th class="sticky1" style="width:80px">名前</th><th style="width:60px">合計pt</th><th style="width:40px">局</th>';
-  out+='</tr></thead><tbody>';
-  names.forEach((name,i)=>{
-    const d=PERSONAL_DATA[name];
-    out+='<tr class="'+(i===0?'top1':i===1?'top2':i===2?'top3':'')+'">';
-    out+='<td class="sticky0" style="font-weight:700">'+(i+1)+'</td>';
-    out+='<td class="sticky1" style="font-weight:600">'+esc(name)+'</td>';
-    out+='<td class="num '+(d.totalPt>=0?'pt-pos':'pt-neg')+'">'+fmtPt(d.totalPt)+'</td>';
-    out+='<td style="text-align:center;color:#64748b">'+d.games+'</td>';
-    out+='</tr>';
-  });
-  out+='</tbody></table></div>';
-  out+='</div>';
 
   // 個人選択 → 1人だけの成績詳細
   let selected=UI.personal.selectedName;
   if(!selected||!PERSONAL_DATA[selected])selected=names[0];
   UI.personal.selectedName=selected;
 
-  out+='<div class="card"><div class="h2" style="margin-bottom:10px">個人の成績詳細</div>';
+  out+='<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">';
+  out+='<div class="h2" style="margin:0">個人の成績詳細</div>';
+  out+='<button class="btn-sm" onclick="reloadPersonal()">↺ 更新</button></div>';
   out+='<select class="select" id="personal-select" onchange="selectPersonalName(this.value)">';
   names.forEach(n=>{out+='<option value="'+esc(n)+'"'+(n===selected?' selected':'')+'>'+esc(n)+'</option>';});
   out+='</select>';
